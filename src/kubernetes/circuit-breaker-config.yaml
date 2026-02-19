@@ -1,0 +1,49 @@
+# Circuit Breaker для monolith сервиса
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+    name: monolith-circuit-breaker
+    namespace: cinemaabyss
+spec:
+    host: monolith
+    trafficPolicy:
+        connectionPool:
+            tcp:
+                maxConnections: 1
+            http:
+                h2UpgradePolicy: DEFAULT
+                http1MaxPendingRequests: 1
+                http2MaxRequests: 1
+                maxRequestsPerConnection: 1
+                maxRetries: 3
+        outlierDetection:
+            consecutive5xxErrors: 1
+            interval: 1s
+            baseEjectionTime: 3m
+            maxEjectionPercent: 100
+            minHealthPercent: 0
+---
+# Circuit Breaker для movies сервиса
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+    name: movies-service-circuit-breaker
+    namespace: cinemaabyss
+spec:
+    host: movies-service
+    trafficPolicy:
+        connectionPool:
+            tcp:
+                maxConnections: 1
+            http:
+                h2UpgradePolicy: DEFAULT
+                http1MaxPendingRequests: 1
+                http2MaxRequests: 1
+                maxRequestsPerConnection: 1
+                maxRetries: 3
+        outlierDetection:
+            consecutive5xxErrors: 1
+            interval: 1s
+            baseEjectionTime: 3m
+            maxEjectionPercent: 100
+            minHealthPercent: 0

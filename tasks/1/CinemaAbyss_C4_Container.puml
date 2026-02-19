@@ -1,0 +1,56 @@
+@startuml CinemaAbyss_C4_Container_ToBe
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Диаграмма контейнеров C4 — To-Be архитектура «Кинобездна»
+
+Person(user, "Пользователь", "Смотрит фильмы, управляет подпиской, оценивает контент")
+
+System_Ext(ext_payment, "Платёжные системы", "Внешние платёжные провайдеры (эквайринг, СБП и др.)")
+System_Ext(ext_recommendation, "Рекомендательная система", "Сторонний ML-сервис подборки контента")
+
+System_Boundary(cinema, "Кинобездна — Kubernetes Cluster") {
+    Container(api_gw, "API Gateway", "Go, Nginx/Envoy", "Единая точка входа. Маршрутизация, аутентификация, rate-limiting. BFF-Web/Mobile/SmartTV")
+	Container(svc_users, "Users Service", "Go, gRPC/REST", "Регистрация, профиль, аутентификация, авторизация (JWT)")
+	ContainerDb(db_users, "Users DB", "PostgreSQL", "Данные пользователей, сессии, роли")
+	Container(svc_movies, "Movies Service", "Go, gRPC/REST", "Каталог фильмов: метаданные, жанры, актёры, поиск")
+	ContainerDb(db_movies, "Movies DB", "PostgreSQL", "Метаданные фильмов, жанры, актёры")
+	ContainerDb(cache_movies, "Movies Cache", "Redis", "Кэш каталога и популярных запросов")
+	Container(svc_ratings, "Ratings Service", "Go, gRPC/REST", "Оценки пользователей, списки избранного, папки")
+	ContainerDb(db_ratings, "Ratings DB", "PostgreSQL", "Оценки, избранное, пользовательские коллекции")
+	Container(svc_subs, "Subscriptions Service", "Go, gRPC/REST", "Управление подписками, тарифами, скидками")
+	ContainerDb(db_subs, "Subscriptions DB", "PostgreSQL", "Подписки, тарифные планы, скидки")
+	Container(svc_payments, "Payments Service", "Go, gRPC/REST", "Обработка платежей, биллинг, возвраты")
+	ContainerDb(db_payments, "Payments DB", "PostgreSQL", "Транзакции, история платежей")
+	Container(svc_video, "Video Service", "Go, gRPC/REST", "Управление видеопотоками, адаптивный стриминг")
+    Container(kafka, "Apache Kafka", "Kafka Cluster", "Асинхронная шина событий: события просмотров, оценок, платежей, регистраций")
+    Container(monolith, "Монолит (Legacy)", "Go, PostgreSQL", "Оставшаяся функциональность в процессе декомпозиции.")
+    ContainerDb(db_legacy, "Legacy DB", "PostgreSQL", "Исходная БД монолита")
+}
+
+Rel(user, api_gw, "HTTPS / REST", "Web, Mobile, Smart TV")
+Rel(api_gw, svc_users, "gRPC / REST", "Аутентификация, профили")
+Rel(api_gw, svc_movies, "gRPC / REST", "Каталог фильмов")
+Rel(api_gw, svc_ratings, "gRPC / REST", "Оценки, избранное")
+Rel(api_gw, svc_subs, "gRPC / REST", "Подписки")
+Rel(api_gw, svc_payments, "gRPC / REST", "Платежи")
+Rel(api_gw, svc_video, "gRPC / REST", "Видеопотоки")
+Rel(api_gw, monolith, "REST", "Не мигрированные запросы (Strangler Fig)")
+
+Rel(svc_users, db_users, "TCP", "CRUD пользователей")
+Rel(svc_movies, db_movies, "TCP", "CRUD метаданных")
+Rel(svc_ratings, db_ratings, "TCP", "CRUD оценок")
+Rel(svc_subs, db_subs, "TCP", "CRUD подписок")
+Rel(svc_payments, db_payments, "TCP", "CRUD платежей")
+Rel(monolith, db_legacy, "TCP", "Legacy данные")
+
+Rel(svc_movies, kafka, "Produce", "movie.viewed, movie.added")
+Rel(svc_ratings, kafka, "Produce", "rating.created, favorite.added")
+Rel(svc_users, kafka, "Produce", "user.registered, user.login")
+Rel(svc_payments, kafka, "Produce", "payment.success, payment.failed")
+Rel(svc_subs, kafka, "Consume", "payment.success → активация подписки")
+
+Rel(kafka, ext_recommendation, "Consume", "События просмотров и оценок для ML")
+Rel(ext_recommendation, api_gw, "REST Callback", "Персональные подборки")
+
+Rel(svc_payments, ext_payment, "HTTPS", "Проведение транзакций")
+@enduml
